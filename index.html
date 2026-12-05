@@ -1,0 +1,63 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>My Voice AI</title>
+<style>
+body {
+  background: #101827;
+  color: white;
+  font-family: sans-serif;
+  text-align: center;
+  margin: 0;
+  padding: 30px 20px;
+}
+.avatar {
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: #34445c;
+  margin: 40px auto 20px;
+  display: grid;
+  place-items: center;
+  font-size: 65px;
+}
+button {
+  width: 85%;
+  max-width: 350px;
+  padding: 17px;
+  margin: 10px;
+  border: none;
+  border-radius: 30px;
+  font-size: 18px;
+  color: white;
+}
+.call { background: #24a865; }
+.end { background: #dc4141; }
+.settings { background: #34445c; }
+#status { color: #b5c5da; }
+</style>
+</head>
+<body>
+<h1>My Voice AI</h1>
+<p>自分専用のAI会話アプリ</p>
+<div class="avatar">👤</div>
+<h2>AIパートナー</h2>
+<p id="status">待機中</p>
+<button class="call" onclick="startCall()">📞 通話開始</button>
+<button class="end" onclick="endCall()">通話終了</button>
+<button class="settings" onclick="alert('設定機能は今後追加します')">⚙ 設定</button>
+<script>
+function startCall() {
+  document.getElementById('status').textContent =
+    '通話画面テスト中（音声機能は未接続）';
+}
+function endCall() {
+  document.getElementById('status').textContent = '待機中';
+}
+</script>
+</body>
+</html>
