@@ -83,8 +83,21 @@ const reply = document.getElementById("reply");
 let recognition = null;
 let speech = null;
 let active = false;
+let speaking = false;
 let timer = null;
 let session = 0;
+
+function restart(delay) {
+  const current = session;
+  clearTimeout(timer);
+
+  timer = setTimeout(() => {
+    if (active && !speaking &&
+        current === session) {
+      listen();
+    }
+  }, delay);
+}
 
 function speak(text, next) {
   const current = session;
@@ -95,6 +108,7 @@ function speak(text, next) {
     return;
   }
 
+  speaking = true;
   speechSynthesis.cancel();
 
   speech = new SpeechSynthesisUtterance(text);
@@ -118,13 +132,11 @@ function speak(text, next) {
   speech.onend = function() {
     if (current !== session) return;
 
+    speaking = false;
+
     if (active && next) {
       statusText.textContent = "聞き取り準備中";
-      timer = setTimeout(() => {
-        if (active && current === session) {
-          listen();
-        }
-      }, 600);
+      restart(800);
     } else {
       statusText.textContent = "音声再生完了";
     }
@@ -132,6 +144,7 @@ function speak(text, next) {
 
   speech.onerror = function(e) {
     if (current !== session) return;
+    speaking = false;
     active = false;
     statusText.textContent =
       "音声エラー：" + e.error;
@@ -143,7 +156,7 @@ function speak(text, next) {
 }
 
 function listen() {
-  if (!active) return;
+  if (!active || speaking || recognition) return;
 
   const SR = window.SpeechRecognition ||
     window.webkitSpeechRecognition;
@@ -163,7 +176,7 @@ function listen() {
   rec.continuous = false;
   rec.interimResults = false;
 
-  let heard = "";
+  let answered = false;
 
   rec.onstart = function() {
     if (!active || current !== session) return;
@@ -171,13 +184,38 @@ function listen() {
   };
 
   rec.onresult = function(e) {
-    if (!active || current !== session) return;
-    heard = e.results[0][0].transcript;
-    result.textContent = "あなた：" + heard;
+    if (!active || answered ||
+        current !== session) return;
+
+    answered = true;
+
+    const text = e.results[0][0].transcript;
+    result.textContent = "あなた：" + text;
+
+    let answer = "はい、聞こえました。";
+
+    if (text.includes("こんにちは")) {
+      answer = "こんにちは。";
+    } else if (text.includes("元気")) {
+      answer = "元気ですよ。";
+    } else if (text.includes("ありがとう")) {
+      answer = "どういたしまして。";
+    }
+
+    reply.textContent = "AI：" + answer;
+
+    recognition = null;
+
+    try {
+      rec.abort();
+    } catch (e) {}
+
+    speak(answer, true);
   };
 
   rec.onerror = function(e) {
-    if (!active || current !== session) return;
+    if (!active || answered ||
+        current !== session) return;
 
     if (e.error === "no-speech") return;
 
@@ -187,25 +225,20 @@ function listen() {
   };
 
   rec.onend = function() {
-    if (recognition === rec) recognition = null;
-    if (!active || current !== session) return;
-
-    if (heard) {
-      const answer = "はい、聞こえました。続けて話してください。";
-      reply.textContent = "AI：" + answer;
-      speak(answer, true);
-    } else {
-      timer = setTimeout(() => {
-        if (active && current === session) {
-          listen();
-        }
-      }, 1000);
+    if (recognition === rec) {
+      recognition = null;
     }
+
+    if (!active || answered || speaking ||
+        current !== session) return;
+
+    restart(1000);
   };
 
   try {
     rec.start();
   } catch (e) {
+    recognition = null;
     active = false;
     statusText.textContent =
       "もう一度通話開始を押してください";
@@ -214,7 +247,9 @@ function listen() {
 
 function startCall() {
   if (active) return;
+
   stopCall();
+
   active = true;
   result.textContent = "";
   reply.textContent = "";
@@ -223,12 +258,16 @@ function startCall() {
 
 function stopCall() {
   active = false;
+  speaking = false;
   session++;
   clearTimeout(timer);
 
   if (recognition) {
-    recognition.abort();
+    const rec = recognition;
     recognition = null;
+    try {
+      rec.abort();
+    } catch (e) {}
   }
 
   if ("speechSynthesis" in window) {
