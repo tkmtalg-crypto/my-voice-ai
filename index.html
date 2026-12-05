@@ -1,4 +1,4 @@
- 
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -41,7 +41,7 @@ button {
 .stop { background: #dc2626; }
 .test { background: #2563eb; }
 .settings { background: #334155; }
-#status, #result {
+#status, #result, #reply {
   color: #cbd5e1;
   margin: 24px 0;
 }
@@ -57,6 +57,7 @@ button {
 
 <p id="status">待機中</p>
 <p id="result"></p>
+<p id="reply"></p>
 
 <button class="start" onclick="startCall()">
 📞 通話開始
@@ -77,18 +78,24 @@ button {
 <script>
 const statusText = document.getElementById("status");
 const result = document.getElementById("result");
+const reply = document.getElementById("reply");
 
-let recognition;
-let speech;
+let recognition = null;
+let speech = null;
 let active = false;
+let timer = null;
+let session = 0;
 
-function speak(text) {
+function speak(text, next) {
+  const current = session;
+
   if (!("speechSynthesis" in window)) {
+    active = false;
     statusText.textContent = "音声再生に非対応です";
     return;
   }
 
-  window.speechSynthesis.cancel();
+  speechSynthesis.cancel();
 
   speech = new SpeechSynthesisUtterance(text);
   speech.lang = "ja-JP";
@@ -101,98 +108,143 @@ function speak(text) {
     v => v.lang === "ja-JP"
   );
 
-  if (japanese) {
-    speech.voice = japanese;
-  }
+  if (japanese) speech.voice = japanese;
 
   speech.onstart = function() {
-    statusText.textContent = "音声再生中";
+    if (current !== session) return;
+    statusText.textContent = "AIが話しています";
   };
 
   speech.onend = function() {
-    statusText.textContent = "音声再生完了";
+    if (current !== session) return;
+
+    if (active && next) {
+      statusText.textContent = "聞き取り準備中";
+      timer = setTimeout(() => {
+        if (active && current === session) {
+          listen();
+        }
+      }, 600);
+    } else {
+      statusText.textContent = "音声再生完了";
+    }
   };
 
   speech.onerror = function(e) {
+    if (current !== session) return;
+    active = false;
     statusText.textContent =
       "音声エラー：" + e.error;
   };
 
   statusText.textContent = "音声再生準備中";
-  window.speechSynthesis.speak(speech);
-  window.speechSynthesis.resume();
+  speechSynthesis.speak(speech);
+  speechSynthesis.resume();
 }
 
-function voiceTest() {
-  active = false;
-  if (recognition) recognition.abort();
-  speak("こんにちは。聞こえますか？");
-}
+function listen() {
+  if (!active) return;
 
-function startCall() {
   const SR = window.SpeechRecognition ||
     window.webkitSpeechRecognition;
 
   if (!SR) {
+    active = false;
     statusText.textContent =
       "音声認識に非対応です";
     return;
   }
 
-  if (active) return;
+  const current = session;
+  const rec = new SR();
+  recognition = rec;
 
-  if ("speechSynthesis" in window) {
-    speechSynthesis.cancel();
-  }
+  rec.lang = "ja-JP";
+  rec.continuous = false;
+  rec.interimResults = false;
 
-  recognition = new SR();
-  recognition.lang = "ja-JP";
-  recognition.continuous = false;
-  recognition.interimResults = false;
+  let heard = "";
 
-  active = true;
-
-  recognition.onstart = function() {
+  rec.onstart = function() {
+    if (!active || current !== session) return;
     statusText.textContent = "話してください";
   };
 
-  recognition.onresult = function(e) {
-    if (!active) return;
-    const text = e.results[0][0].transcript;
-    result.textContent = "あなた：" + text;
-    speak("はい、聞こえました。");
+  rec.onresult = function(e) {
+    if (!active || current !== session) return;
+    heard = e.results[0][0].transcript;
+    result.textContent = "あなた：" + heard;
   };
 
-  recognition.onerror = function(e) {
-    if (!active) return;
+  rec.onerror = function(e) {
+    if (!active || current !== session) return;
+
+    if (e.error === "no-speech") return;
+
+    active = false;
     statusText.textContent =
       "認識エラー：" + e.error;
-    active = false;
   };
 
-  recognition.onend = function() {
-    active = false;
+  rec.onend = function() {
+    if (recognition === rec) recognition = null;
+    if (!active || current !== session) return;
+
+    if (heard) {
+      const answer = "はい、聞こえました。続けて話してください。";
+      reply.textContent = "AI：" + answer;
+      speak(answer, true);
+    } else {
+      timer = setTimeout(() => {
+        if (active && current === session) {
+          listen();
+        }
+      }, 1000);
+    }
   };
 
   try {
-    recognition.start();
+    rec.start();
   } catch (e) {
     active = false;
-    statusText.textContent = e.message;
+    statusText.textContent =
+      "もう一度通話開始を押してください";
   }
+}
+
+function startCall() {
+  if (active) return;
+  stopCall();
+  active = true;
+  result.textContent = "";
+  reply.textContent = "";
+  listen();
 }
 
 function stopCall() {
   active = false;
-  if (recognition) recognition.abort();
+  session++;
+  clearTimeout(timer);
+
+  if (recognition) {
+    recognition.abort();
+    recognition = null;
+  }
+
   if ("speechSynthesis" in window) {
     speechSynthesis.cancel();
   }
+
   statusText.textContent = "通話終了";
 }
 
+function voiceTest() {
+  stopCall();
+  speak("こんにちは。聞こえますか？", false);
+}
+
 function settings() {
-  alert("現在は音声機能のテスト中です");
+  alert("現在は連続音声会話のテスト中です");
 }
 </script>
 
