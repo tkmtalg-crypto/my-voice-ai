@@ -1,4 +1,4 @@
-
+ 
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -19,45 +19,125 @@ body {
   width: 140px;
   height: 140px;
   border-radius: 50%;
-  background: #34445c;
+  background: #334155;
   margin: 40px auto 20px;
-  display: grid;
-  place-items: center;
-  font-size: 65px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 70px;
 }
 button {
-  width: 85%;
-  max-width: 350px;
-  padding: 17px;
+  width: 90%;
+  padding: 18px;
   margin: 10px;
   border: none;
-  border-radius: 30px;
-  font-size: 18px;
+  border-radius: 40px;
   color: white;
+  font-size: 18px;
 }
-.call { background: #24a865; }
-.end { background: #dc4141; }
-.settings { background: #34445c; }
-#status { color: #b5c5da; }
+.start { background: #16a34a; }
+.end { background: #dc2626; }
+.settings { background: #334155; }
+#status, #message {
+  color: #b8c5d6;
+  overflow-wrap: anywhere;
+}
 </style>
 </head>
 <body>
+
 <h1>My Voice AI</h1>
 <p>自分専用のAI会話アプリ</p>
+
 <div class="avatar">👤</div>
 <h2>AIパートナー</h2>
+
 <p id="status">待機中</p>
-<button class="call" onclick="startCall()">📞 通話開始</button>
-<button class="end" onclick="endCall()">通話終了</button>
-<button class="settings" onclick="alert('設定機能は今後追加します')">⚙ 設定</button>
+<p id="message"></p>
+
+<button class="start" onclick="startCall()">
+📞 通話開始
+</button>
+
+<button class="end" onclick="endCall()">
+通話終了
+</button>
+
+<button class="settings" onclick="alert('設定機能は今後追加します')">
+⚙️ 設定
+</button>
+
 <script>
-function startCall() {
-  document.getElementById('status').textContent =
-    '通話画面テスト中（音声機能は未接続）';
+let recognition;
+let active = false;
+
+const status = document.getElementById("status");
+const message = document.getElementById("message");
+
+function speak(text) {
+  const voice = new SpeechSynthesisUtterance(text);
+  voice.lang = "ja-JP";
+  voice.rate = 1;
+  speechSynthesis.speak(voice);
 }
+
+function startCall() {
+  if (active) return;
+
+  const SpeechRecognition =
+    window.SpeechRecognition ||
+    window.webkitSpeechRecognition;
+
+  if (!SpeechRecognition) {
+    status.textContent =
+      "Safariで開いて試してください";
+    return;
+  }
+
+  recognition = new SpeechRecognition();
+  recognition.lang = "ja-JP";
+  recognition.continuous = false;
+  recognition.interimResults = false;
+
+  recognition.onstart = function() {
+    active = true;
+    status.textContent = "聞いています…";
+  };
+
+  recognition.onresult = function(event) {
+    if (!active) return;
+    const text = event.results[0][0].transcript;
+    message.textContent = "あなた：" + text;
+    speak("あなたは、" + text + "、と言いましたね。");
+  };
+
+  recognition.onerror = function(event) {
+    active = false;
+    status.textContent = "音声認識エラー：" + event.error;
+  };
+
+  recognition.onend = function() {
+    if (active) {
+      status.textContent = "もう一度通話開始を押してください";
+    }
+    active = false;
+  };
+
+  try {
+    recognition.start();
+  } catch (error) {
+    status.textContent = "マイクを開始できません";
+  }
+}
+
 function endCall() {
-  document.getElementById('status').textContent = '待機中';
+  active = false;
+  if (recognition) recognition.abort();
+  speechSynthesis.cancel();
+  status.textContent = "待機中";
+  message.textContent = "";
 }
 </script>
+
 </body>
 </html>
