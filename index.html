@@ -4,7 +4,6 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <title>My Voice AI</title>
 <style>
 body {
@@ -21,271 +20,192 @@ body {
   border-radius: 50%;
   background: #334155;
   margin: 40px auto 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 64px;
+  display: grid;
+  place-items: center;
+  font-size: 70px;
 }
 button {
   display: block;
   width: 90%;
-  max-width: 400px;
+  max-width: 500px;
   margin: 18px auto;
   padding: 18px;
   border: none;
   border-radius: 40px;
   color: white;
-  font-size: 18px;
+  font-size: 20px;
 }
 .start { background: #16a34a; }
 .stop { background: #dc2626; }
 .test { background: #2563eb; }
 .settings { background: #334155; }
-#status, #result, #reply {
-  color: #cbd5e1;
-  margin: 24px 0;
-}
+p { color: #cbd5e1; }
 </style>
 </head>
 <body>
-
 <h1>My Voice AI</h1>
 <p>自分専用のAI会話アプリ</p>
-
 <div class="avatar">👤</div>
 <h2>AIパートナー</h2>
-
-<p id="status">待機中</p>
-<p id="result"></p>
+<p id="status">待機中（V6）</p>
+<p id="user"></p>
 <p id="reply"></p>
 
-<button class="start" onclick="startCall()">
-📞 通話開始
-</button>
-
-<button class="stop" onclick="stopCall()">
-通話終了
-</button>
-
-<button class="test" onclick="voiceTest()">
-🔊 音声テスト
-</button>
-
-<button class="settings" onclick="settings()">
-⚙️ 設定
-</button>
+<button class="start" onclick="startCall()">📞 通話開始</button>
+<button class="stop" onclick="stopCall()">通話終了</button>
+<button class="test" onclick="testVoice()">🔊 音声テスト</button>
+<button class="settings" onclick="alert('音声会話テスト V6')">⚙️ 設定</button>
 
 <script>
-const statusText = document.getElementById("status");
-const result = document.getElementById("result");
+const status = document.getElementById("status");
+const user = document.getElementById("user");
 const reply = document.getElementById("reply");
+const SR = window.SpeechRecognition ||
+           window.webkitSpeechRecognition;
 
-let recognition = null;
-let speech = null;
 let active = false;
-let speaking = false;
-let timer = null;
-let session = 0;
+let recognition = null;
+let generation = 0;
+let utterance = null;
 
-function restart(delay) {
-  const current = session;
-  clearTimeout(timer);
+function speak(text, next, id) {
+  if (id !== generation) return;
+  status.textContent = "音声再生準備中";
 
-  timer = setTimeout(() => {
-    if (active && !speaking &&
-        current === session) {
-      listen();
+  utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "ja-JP";
+  utterance.rate = 0.95;
+  utterance.volume = 1;
+
+  let started = false;
+  const timer = setTimeout(() => {
+    if (!started && id === generation) {
+      active = false;
+      generation++;
+      speechSynthesis.cancel();
+      status.textContent = "音声再生が開始できませんでした";
     }
-  }, delay);
-}
+  }, 6000);
 
-function speak(text, next) {
-  const current = session;
+  utterance.onstart = () => {
+    started = true;
+    clearTimeout(timer);
+    if (id === generation)
+      status.textContent = "AIが話しています";
+  };
 
-  if (!("speechSynthesis" in window)) {
+  utterance.onend = () => {
+    clearTimeout(timer);
+    if (id !== generation) return;
+    status.textContent = "音声再生完了";
+    if (next) setTimeout(next, 700);
+  };
+
+  utterance.onerror = e => {
+    clearTimeout(timer);
+    if (id !== generation) return;
     active = false;
-    statusText.textContent = "音声再生に非対応です";
-    return;
-  }
-
-  speaking = true;
-  speechSynthesis.cancel();
-
-  speech = new SpeechSynthesisUtterance(text);
-  speech.lang = "ja-JP";
-  speech.rate = 0.9;
-  speech.pitch = 1.0;
-  speech.volume = 1.0;
-
-  const voices = speechSynthesis.getVoices();
-  const japanese = voices.find(
-    v => v.lang === "ja-JP"
-  );
-
-  if (japanese) speech.voice = japanese;
-
-  speech.onstart = function() {
-    if (current !== session) return;
-    statusText.textContent = "AIが話しています";
+    status.textContent = "音声エラー：" + e.error;
   };
 
-  speech.onend = function() {
-    if (current !== session) return;
-
-    speaking = false;
-
-    if (active && next) {
-      statusText.textContent = "聞き取り準備中";
-      restart(800);
-    } else {
-      statusText.textContent = "音声再生完了";
-    }
-  };
-
-  speech.onerror = function(e) {
-    if (current !== session) return;
-    speaking = false;
-    active = false;
-    statusText.textContent =
-      "音声エラー：" + e.error;
-  };
-
-  statusText.textContent = "音声再生準備中";
-  speechSynthesis.speak(speech);
   speechSynthesis.resume();
+  speechSynthesis.speak(utterance);
 }
 
-function listen() {
-  if (!active || speaking || recognition) return;
-
-  const SR = window.SpeechRecognition ||
-    window.webkitSpeechRecognition;
+function listen(id) {
+  if (!active || id !== generation) return;
 
   if (!SR) {
+    status.textContent = "音声認識非対応";
     active = false;
-    statusText.textContent =
-      "音声認識に非対応です";
     return;
   }
 
-  const current = session;
-  const rec = new SR();
-  recognition = rec;
+  const r = new SR();
+  recognition = r;
+  r.lang = "ja-JP";
+  r.continuous = false;
+  r.interimResults = false;
 
-  rec.lang = "ja-JP";
-  rec.continuous = false;
-  rec.interimResults = false;
+  let answer = "";
+  let failed = false;
 
-  let answered = false;
-
-  rec.onstart = function() {
-    if (!active || current !== session) return;
-    statusText.textContent = "話してください";
+  r.onstart = () => {
+    if (id === generation)
+      status.textContent = "話してください";
   };
 
-  rec.onresult = function(e) {
-    if (!active || answered ||
-        current !== session) return;
-
-    answered = true;
-
+  r.onresult = e => {
+    if (id !== generation) return;
     const text = e.results[0][0].transcript;
-    result.textContent = "あなた：" + text;
-
-    let answer = "はい、聞こえました。";
+    user.textContent = "あなた：" + text;
 
     if (text.includes("こんにちは")) {
       answer = "こんにちは。";
-    } else if (text.includes("元気")) {
-      answer = "元気ですよ。";
-    } else if (text.includes("ありがとう")) {
-      answer = "どういたしまして。";
+    } else {
+      answer = "はい、聞こえました。";
     }
 
     reply.textContent = "AI：" + answer;
-
-    recognition = null;
-
-    try {
-      rec.abort();
-    } catch (e) {}
-
-    speak(answer, true);
+    r.stop();
   };
 
-  rec.onerror = function(e) {
-    if (!active || answered ||
-        current !== session) return;
-
-    if (e.error === "no-speech") return;
-
+  r.onerror = e => {
+    if (id !== generation) return;
+    failed = true;
     active = false;
-    statusText.textContent =
-      "認識エラー：" + e.error;
+    status.textContent = "認識エラー：" + e.error;
   };
 
-  rec.onend = function() {
-    if (recognition === rec) {
-      recognition = null;
+  r.onend = () => {
+    if (recognition === r) recognition = null;
+    if (!active || failed || id !== generation) return;
+
+    if (answer) {
+      status.textContent = "マイク停止・音声準備中";
+      setTimeout(() => {
+        speak(answer, () => listen(id), id);
+      }, 1000);
+    } else {
+      active = false;
+      status.textContent = "もう一度通話開始を押してください";
     }
-
-    if (!active || answered || speaking ||
-        current !== session) return;
-
-    restart(1000);
   };
 
   try {
-    rec.start();
+    r.start();
   } catch (e) {
-    recognition = null;
     active = false;
-    statusText.textContent =
-      "もう一度通話開始を押してください";
+    status.textContent = "開始エラー：" + e.message;
   }
-}
-
-function startCall() {
-  if (active) return;
-
-  stopCall();
-
-  active = true;
-  result.textContent = "";
-  reply.textContent = "";
-  listen();
 }
 
 function stopCall() {
   active = false;
-  speaking = false;
-  session++;
-  clearTimeout(timer);
-
+  generation++;
   if (recognition) {
-    const rec = recognition;
+    recognition.abort();
     recognition = null;
-    try {
-      rec.abort();
-    } catch (e) {}
   }
-
-  if ("speechSynthesis" in window) {
-    speechSynthesis.cancel();
-  }
-
-  statusText.textContent = "通話終了";
+  speechSynthesis.cancel();
+  status.textContent = "通話終了";
 }
 
-function voiceTest() {
+function startCall() {
   stopCall();
-  speak("こんにちは。聞こえますか？", false);
+  active = true;
+  const id = generation;
+  user.textContent = "";
+  reply.textContent = "";
+  speak("こんにちは。話してください。",
+    () => listen(id), id);
 }
 
-function settings() {
-  alert("現在は連続音声会話のテスト中です");
+function testVoice() {
+  stopCall();
+  speak("音声テストです。聞こえますか。",
+    null, generation);
 }
 </script>
-
 </body>
 </html>
