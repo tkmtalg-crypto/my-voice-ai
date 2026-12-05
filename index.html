@@ -24,23 +24,26 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 70px;
+  font-size: 64px;
 }
 button {
+  display: block;
   width: 90%;
+  max-width: 400px;
+  margin: 18px auto;
   padding: 18px;
-  margin: 10px;
   border: none;
   border-radius: 40px;
   color: white;
   font-size: 18px;
 }
 .start { background: #16a34a; }
-.end { background: #dc2626; }
+.stop { background: #dc2626; }
+.test { background: #2563eb; }
 .settings { background: #334155; }
-#status, #message {
-  color: #b8c5d6;
-  overflow-wrap: anywhere;
+#status, #result {
+  color: #cbd5e1;
+  margin: 24px 0;
 }
 </style>
 </head>
@@ -53,89 +56,143 @@ button {
 <h2>AIパートナー</h2>
 
 <p id="status">待機中</p>
-<p id="message"></p>
+<p id="result"></p>
 
 <button class="start" onclick="startCall()">
 📞 通話開始
 </button>
 
-<button class="end" onclick="endCall()">
+<button class="stop" onclick="stopCall()">
 通話終了
 </button>
 
-<button class="settings" onclick="alert('設定機能は今後追加します')">
+<button class="test" onclick="voiceTest()">
+🔊 音声テスト
+</button>
+
+<button class="settings" onclick="settings()">
 ⚙️ 設定
 </button>
 
 <script>
+const statusText = document.getElementById("status");
+const result = document.getElementById("result");
+
 let recognition;
+let speech;
 let active = false;
 
-const status = document.getElementById("status");
-const message = document.getElementById("message");
-
 function speak(text) {
-  const voice = new SpeechSynthesisUtterance(text);
-  voice.lang = "ja-JP";
-  voice.rate = 1;
-  speechSynthesis.speak(voice);
-}
-
-function startCall() {
-  if (active) return;
-
-  const SpeechRecognition =
-    window.SpeechRecognition ||
-    window.webkitSpeechRecognition;
-
-  if (!SpeechRecognition) {
-    status.textContent =
-      "Safariで開いて試してください";
+  if (!("speechSynthesis" in window)) {
+    statusText.textContent = "音声再生に非対応です";
     return;
   }
 
-  recognition = new SpeechRecognition();
+  window.speechSynthesis.cancel();
+
+  speech = new SpeechSynthesisUtterance(text);
+  speech.lang = "ja-JP";
+  speech.rate = 0.9;
+  speech.pitch = 1.0;
+  speech.volume = 1.0;
+
+  const voices = speechSynthesis.getVoices();
+  const japanese = voices.find(
+    v => v.lang === "ja-JP"
+  );
+
+  if (japanese) {
+    speech.voice = japanese;
+  }
+
+  speech.onstart = function() {
+    statusText.textContent = "音声再生中";
+  };
+
+  speech.onend = function() {
+    statusText.textContent = "音声再生完了";
+  };
+
+  speech.onerror = function(e) {
+    statusText.textContent =
+      "音声エラー：" + e.error;
+  };
+
+  statusText.textContent = "音声再生準備中";
+  window.speechSynthesis.speak(speech);
+  window.speechSynthesis.resume();
+}
+
+function voiceTest() {
+  active = false;
+  if (recognition) recognition.abort();
+  speak("こんにちは。聞こえますか？");
+}
+
+function startCall() {
+  const SR = window.SpeechRecognition ||
+    window.webkitSpeechRecognition;
+
+  if (!SR) {
+    statusText.textContent =
+      "音声認識に非対応です";
+    return;
+  }
+
+  if (active) return;
+
+  if ("speechSynthesis" in window) {
+    speechSynthesis.cancel();
+  }
+
+  recognition = new SR();
   recognition.lang = "ja-JP";
   recognition.continuous = false;
   recognition.interimResults = false;
 
+  active = true;
+
   recognition.onstart = function() {
-    active = true;
-    status.textContent = "聞いています…";
+    statusText.textContent = "話してください";
   };
 
-  recognition.onresult = function(event) {
+  recognition.onresult = function(e) {
     if (!active) return;
-    const text = event.results[0][0].transcript;
-    message.textContent = "あなた：" + text;
-    speak("あなたは、" + text + "、と言いましたね。");
+    const text = e.results[0][0].transcript;
+    result.textContent = "あなた：" + text;
+    speak("はい、聞こえました。");
   };
 
-  recognition.onerror = function(event) {
+  recognition.onerror = function(e) {
+    if (!active) return;
+    statusText.textContent =
+      "認識エラー：" + e.error;
     active = false;
-    status.textContent = "音声認識エラー：" + event.error;
   };
 
   recognition.onend = function() {
-    if (active) {
-      status.textContent = "もう一度通話開始を押してください";
-    }
     active = false;
   };
 
   try {
     recognition.start();
-  } catch (error) {
-    status.textContent = "マイクを開始できません";
+  } catch (e) {
+    active = false;
+    statusText.textContent = e.message;
   }
 }
 
-function endCall() {
+function stopCall() {
   active = false;
   if (recognition) recognition.abort();
-  speechSynthesis.cancel();
-  status.textContent = "待機中";
-  message.textContent = "";
+  if ("speechSynthesis" in window) {
+    speechSynthesis.cancel();
+  }
+  statusText.textContent = "通話終了";
+}
+
+function settings() {
+  alert("現在は音声機能のテスト中です");
 }
 </script>
 
